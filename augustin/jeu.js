@@ -14,7 +14,8 @@ const STYLE = `
 .neon{position:fixed;inset:0;z-index:50;background:#0a0616;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:"Avenir Next Condensed","AvenirNextCondensed-Heavy",Impact,"Arial Narrow",sans-serif;color:#fff}
 .neon canvas{position:absolute;inset:0;width:100%;height:100%}
 .neon .vue{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .9s}
-.neon .voile{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 24px calc(env(safe-area-inset-bottom) + 34px);text-align:center;background:linear-gradient(#0a061600 45%,#0a0616e6 78%);transition:opacity .5s}
+.neon .voile{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 24px calc(env(safe-area-inset-bottom) + 34px);text-align:center;background:linear-gradient(#0a061600 45%,#0a0616e6 78%,#0a0616 91%);transition:opacity .5s}
+.neon .scene{top:-15%}.neon .fin{background:linear-gradient(#0a061600 54%,#0a0616 83%)}
 .neon h1{margin:0;font-size:clamp(46px,15vw,76px);line-height:.95;font-weight:900;font-style:italic;letter-spacing:.01em;color:#ffe11a;text-shadow:-3px 0 #ff1f6b,3px 2px #12e0ea,0 0 26px #ff1f6b66}
 .neon p{margin:12px 0 20px;max-width:21em;font-size:19px;line-height:1.35;font-weight:600;text-shadow:0 2px 8px #000}
 .neon button{appearance:none;border:0;font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
@@ -145,8 +146,8 @@ export async function jouer(fin) {
 
   // ——— la fin : le paquet, puis la surprise
   async function surprise() {
-    j.etat = 'cadeau'; let a, b; try { [a, b] = await Promise.all([image('carte.webp'), image('lueur.webp')]); } catch { quitter(true); return; } if (!vivant) return; b.className = 'vue cache'; a.className = 'vue cache paquet'; $('.quitter').before(b, a); a.alt = 'Un paquet cadeau'; b.alt = 'Ta surprise';
-    const e = document.createElement('div'); e.className = 'eclat'; const v = document.createElement('div'); v.className = 'voile cache'; v.innerHTML = '<h1>Augustin</h1><p>Touche ton cadeau.</p>'; const o = document.createElement('button'); o.className = 'ouvrir'; o.setAttribute('aria-label', 'Ouvrir le cadeau'); $('.quitter').before(v, o, e); requestAnimationFrame(() => requestAnimationFrame(() => { a.classList.remove('cache'); v.classList.remove('cache'); }));
+    j.etat = 'cadeau'; let a, b; try { [a, b] = await Promise.all([image('carte.webp'), image('lueur.webp')]); } catch { quitter(true); return; } if (!vivant) return; b.className = 'vue scene cache'; a.className = 'vue scene cache paquet'; $('.quitter').before(b, a); a.alt = 'Un paquet cadeau'; b.alt = 'Ta surprise';
+    const e = document.createElement('div'); e.className = 'eclat'; const v = document.createElement('div'); v.className = 'voile fin cache'; v.innerHTML = '<h1>Augustin</h1><p>Touche ton cadeau.</p>'; const o = document.createElement('button'); o.className = 'ouvrir'; o.setAttribute('aria-label', 'Ouvrir le cadeau'); $('.quitter').before(v, o, e); requestAnimationFrame(() => requestAnimationFrame(() => { a.classList.remove('cache'); v.classList.remove('cache'); }));
     o.onclick = () => { o.remove(); j.etat = 'offert'; son.ouvre(); navigator.vibrate?.([20, 40, 60]); e.animate([{ opacity: 0 }, { opacity: 1, offset: .35 }, { opacity: 0 }], { duration: 1700, easing: 'ease-out' }); setTimeout(() => { if (!vivant) return; a.remove(); b.style.transition = 'none'; b.classList.remove('cache'); v.innerHTML = `<h1>${lire('Sm95ZXV4IE5vw6tsICE=')}</h1><p>${lire('TWEgUFM0IGVzdCDDoCB0b2ksIGF2ZWMgQ3liZXJwdW5rIDIwNzcu')}</p><button class="go">Retour au sapin</button>`; v.querySelector('.go').onclick = () => quitter(true); }, 600); };
   }
 
