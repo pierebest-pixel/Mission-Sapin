@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mission Sapin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mission Sapin">
+<meta name="theme-color" content="#0a1626">
+<style>
+  html, body { margin: 0; height: 100%; background: #0a1626; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  header, p { position: fixed; left: 24px; right: 24px; text-align: center; color: #f6ead0; pointer-events: none; margin: 0; }
+  header { top: calc(34px + env(safe-area-inset-top)); }
+  h1 { margin: 0; font: 700 clamp(38px, 12vw, 64px)/1 "Hoefler Text", Baskerville, Georgia, serif; text-shadow: 0 2px 24px #0a1626; }
+  p { bottom: calc(30px + env(safe-area-inset-bottom)); font: 18px/1.45 Baskerville, Georgia, serif; text-shadow: 0 1px 10px #0a1626, 0 0 3px #0a1626; }
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Un grand sapin éteint dans la neige, la nuit"></canvas>
+<header><h1>Mission Sapin</h1></header>
+<p id="mot">Le sapin s'est éteint. Passe ton doigt dessus&nbsp;: il s'en souvient encore.</p>
+<script>
+const c = document.getElementById("c"), x = c.getContext("2d"), TAU = Math.PI * 2;
+let L, H, D, fond, lampes, flocons, S;
+let g = 7; const h = () => (g = (g * 16807) % 2147483647) / 2147483647;         // hasard fixe : le même sapin à chaque ouverture
+const COULEURS = ["255,196,92", "255,92,72", "110,205,130", "120,180,255", "255,226,160"];
+function halo(q, px, py, r, rgb, a) { const d = q.createRadialGradient(px, py, 0, px, py, r); d.addColorStop(0, `rgba(${rgb},${a})`); d.addColorStop(0.35, `rgba(${rgb},${a * 0.3})`); d.addColorStop(1, `rgba(${rgb},0)`); q.fillStyle = d; q.fillRect(px - r, py - r, 2 * r, 2 * r); }
+function dessiner() {
+  D = Math.min(devicePixelRatio || 1, 3); L = innerWidth; H = innerHeight; c.width = L * D; c.height = H * D; g = 7; lampes = [];
+  fond = document.createElement("canvas"); fond.width = c.width; fond.height = c.height; const q = fond.getContext("2d"); q.scale(D, D); q.lineCap = "round";
+  const ciel = q.createLinearGradient(0, 0, 0, H); ciel.addColorStop(0, "#081120"); ciel.addColorStop(0.55, "#17304a"); ciel.addColorStop(0.8, "#3a5b72"); q.fillStyle = ciel; q.fillRect(0, 0, L, H);
+  for (let i = 0; i < 150; i++) { q.fillStyle = `rgba(255,248,226,${0.15 + h() * 0.6})`; q.beginPath(); q.arc(h() * L, h() * H * 0.6, 0.3 + h() * 0.9, 0, TAU); q.fill(); }
+  const sol = H * 0.83, bas = H * 0.84, haut = Math.max(H * 0.2, 150), T = bas - haut, l = Math.min(L * 0.44, T * 0.4), X = L / 2;
+  // la forêt au loin, dans la brume
+  for (let k = 0; k < 3; k++) for (let px = -20; px < L + 30; px += 11 + h() * 15) {
+    const t = (46 + h() * 74) * (0.7 + k * 0.28), y0 = sol + 4 + k * 5; q.fillStyle = ["#2f4e65", "#223f55", "#162d41"][k]; q.beginPath(); q.moveTo(px, y0 - t);
+    for (let e = 1; e <= 7; e++) { const w = e * t * 0.034, y = y0 - t + e * t / 7; q.lineTo(px + w + h() * 2, y); q.lineTo(px + w * 0.55, y - 2); } q.lineTo(px, y0);
+    for (let e = 7; e >= 1; e--) { const w = e * t * 0.034, y = y0 - t + e * t / 7; q.lineTo(px - w * 0.55, y - 2); q.lineTo(px - w - h() * 2, y); } q.fill();
+  }
+  const neige = q.createLinearGradient(0, sol - 10, 0, H); neige.addColorStop(0, "#9db7c9"); neige.addColorStop(0.3, "#6d8ba3"); neige.addColorStop(1, "#263f57"); q.fillStyle = neige; q.beginPath(); q.moveTo(0, sol + 6);
+  q.bezierCurveTo(L * 0.25, sol - 14, L * 0.4, sol + 12, L * 0.6, sol + 2); q.bezierCurveTo(L * 0.8, sol - 8, L * 0.9, sol + 10, L, sol); q.lineTo(L, H); q.lineTo(0, H); q.fill();
+  q.save(); q.translate(X, bas + 12); q.scale(1, 0.13); halo(q, 0, 0, l * 1.35, "8,20,36", 0.95); q.restore();
+  const tr = q.createLinearGradient(X - 13, 0, X + 13, 0); tr.addColorStop(0, "#5d4430"); tr.addColorStop(1, "#1a110c"); q.fillStyle = tr; q.fillRect(X - l * 0.06, bas - 26, l * 0.12, 44);
+  // le grand sapin : des étages de branches, chacune faite d'aiguilles, éclairées par la lune à gauche
+  const E = 25;
+  for (let e = E; e >= 0; e--) {
+    const v = e / E, y = haut + 10 + v * (T - 26), w = l * (0.05 + 0.95 * Math.pow(v, 0.86)) * (0.93 + h() * 0.12), n = 7 + Math.round(v * 20);
+    for (let b = 0; b < n; b++) {
+      const u = n > 1 ? (b / (n - 1)) * 2 - 1 : 0, o = b % 2 ? b : n - 1 - b, a = ((o / (n - 1)) * 2 - 1) + (h() - 0.5) * 0.12, lx = a * w, ly = (1 - Math.abs(a)) * w * 0.2 + w * 0.13 + h() * 6, lum = 0.5 - a * 0.34 + (h() - 0.5) * 0.22, m = 14 + Math.round(v * 15);
+      for (let i = 0; i <= m; i++) {
+        const s = i / m, bx = X + lx * s, by = y + ly * s * s + (s > 0.8 ? -(s - 0.8) * 12 : 0), lg = (4 + 9 * v) * (1.15 - s * 0.55), k = Math.max(0.1, lum) * (0.35 + 0.75 * s);
+        for (const z of [-1, 1]) { const an = Math.atan2(ly * s + 2, lx || 0.1) + z * (0.65 + h() * 0.5); q.strokeStyle = `rgb(${14 + 62 * k | 0},${38 + 96 * k | 0},${42 + 70 * k | 0})`; q.lineWidth = 0.7 + h() * 0.7; q.beginPath(); q.moveTo(bx, by); q.lineTo(bx + Math.cos(an) * lg, by + Math.sin(an) * lg); q.stroke(); }
+        if (s > 0.35 && h() < 0.3 + (a < 0 ? 0.16 : 0)) { q.fillStyle = `rgba(${190 + 50 * k | 0},${212 + 35 * k | 0},${228 + 24 * k | 0},${0.25 + 0.55 * k})`; q.beginPath(); q.ellipse(bx, by - 1.5, 1.5 + h() * 4 * (0.5 + v), 0.9 + h() * 1.3, a * 0.5, 0, TAU); q.fill(); }
+      }
+      if (e > 1 && h() < 0.32) lampes.push({ x: X + lx * (0.55 + h() * 0.42), y: y + ly * 0.75 + 4, r: 2.2 + v * 2.6, rgb: COULEURS[h() * 5 | 0], vie: 0, p: h() * 6 });
+    }
+  }
+  for (const b of lampes) { const d = q.createRadialGradient(b.x - b.r * 0.35, b.y - b.r * 0.4, 0, b.x, b.y, b.r); d.addColorStop(0, "#9fb0bb"); d.addColorStop(0.35, "#4a5b69"); d.addColorStop(1, "#141f2b"); q.fillStyle = d; q.beginPath(); q.arc(b.x, b.y, b.r, 0, TAU); q.fill(); }
+  // l'étoile, éteinte elle aussi : dix facettes
+  S = { x: X, y: haut - 6, r: Math.max(17, l * 0.13), vie: 0, rgb: "255,214,120", p: 0 };
+  for (let i = 0; i < 10; i++) { const P = (j) => { const r = j % 2 ? S.r * 0.44 : S.r, a = j * Math.PI / 5 - Math.PI / 2; return [S.x + Math.cos(a) * r, S.y + Math.sin(a) * r]; }; q.fillStyle = i % 2 ? "#75838b" : "#3b4853"; q.beginPath(); q.moveTo(S.x, S.y); q.lineTo(...P(i)); q.lineTo(...P(i + 1)); q.fill(); }
+  lampes.push(S); flocons = Array.from({ length: 90 }, () => ({ x: Math.random() * L, y: Math.random() * H, z: 0.4 + Math.random() * 1.6, p: Math.random() * 6 }));
+}
+function toucher(e) { const r = Math.min(L, H) * 0.17; for (const b of lampes) { const d = Math.hypot(b.x - e.clientX, b.y - e.clientY); if (d < r) b.vie = Math.max(b.vie, 1.25 - d / r * 0.5); } }
+addEventListener("pointerdown", toucher); addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType === "mouse") toucher(e); });
+const calme = matchMedia("(prefers-reduced-motion: reduce)").matches; let avant = 0;
+function image(t) {
+  const dt = Math.min(0.05, (t - avant) / 1000); avant = t; x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(fond, 0, 0); x.scale(D, D); x.globalCompositeOperation = "lighter";
+  for (const b of lampes) if (b.vie > 0) { const a = Math.min(1, b.vie) * (0.86 + 0.14 * Math.sin(t / 260 + b.p)); halo(x, b.x, b.y, b.r * (b === S ? 5 : 9), b.rgb, a * 0.8); x.fillStyle = `rgba(255,246,220,${a})`; x.beginPath(); x.arc(b.x, b.y, b.r * (b === S ? 0.28 : 0.6), 0, TAU); x.fill(); b.vie -= dt * 0.42; }
+  x.globalCompositeOperation = "source-over"; x.fillStyle = "#eef5fa";
+  for (const f of flocons) { if (!calme) { f.y += f.z * 26 * dt; f.x += Math.sin(t / 1400 + f.p) * f.z * 9 * dt; if (f.y > H + 4) { f.y = -4; f.x = Math.random() * L; } } x.globalAlpha = 0.25 + f.z * 0.3; x.beginPath(); x.arc(f.x, f.y, f.z * 1.15, 0, TAU); x.fill(); } x.globalAlpha = 1;
+  requestAnimationFrame(image);
+}
+addEventListener("resize", dessiner); dessiner(); requestAnimationFrame(image);
+</script>
+</body>
+</html>
