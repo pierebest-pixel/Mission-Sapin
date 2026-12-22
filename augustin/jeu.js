@@ -1,10 +1,12 @@
 // Mission d'Augustin : cinq buts face au gardien des néons. Décor et robot pré-calculés en 3D, physique en mètres, dessin sur un canvas.
 import { ROBOT, BALLON } from './images.js';
+import { PERSO, PAGES, ECH } from './perso.js';
 import { Son } from './son.js';
 
 const H = 2532, W = 1500, F = H / 2 / .455;                       // même objectif que la caméra 3D : œil à (0, -4.6, 1.55)
 const BUTS = 5, L = 2.6, HB = 2.3, YB = 9, YR = 8.55, PPM = 205;  // largeur/hauteur du but, plan du but, plan du robot, points par mètre des images
 const P = (x, y, z) => { const d = y + 4.6; return [W / 2 + x / d * F, H / 2 - (z - 1.55) / d * F, F / d]; };
+const IPS = { entree: 13, respire: 3.4, sautille: 13, regarde: 5.5, elan: 18, puissance: 17, enroule: 17, retourne: 17, decu: 9, cr7: 13, mbappe: 12, haaland: 11 }, CONTACT = { puissance: 3, enroule: 3, retourne: 10 }, JOIES = ['cr7', 'mbappe', 'haaland'];   // images par seconde, image où le pied touche le ballon
 const borne = (v, a, b) => Math.max(a, Math.min(b, v)), hasard = (a, b) => a + Math.random() * (b - a);
 const lisse = t => { t = borne(t, 0, 1); return t * t * (3 - 2 * t); };
 const lire = s => new TextDecoder().decode(Uint8Array.from(atob(s), c => c.charCodeAt(0)));
@@ -44,10 +46,10 @@ export async function jouer(fin) {
   addEventListener('resize', taille); taille();
   const pause = () => { avant = 0; document.hidden ? son.dort() : son.reveille(); }; document.addEventListener('visibilitychange', pause);
 
-  const j = { etat: 'intro', t: 0, buts: 0, rates: 0, tir: 0, lent: 1, zoom: 0, choc: 0, balle: null, vise: null, rob: { x: 0, z: 0, clip: 'garde', k: 0, t: 0, va: 0, roule: 0 }, filet: { a: 0, x: 0, z: 0, t: 0 }, mot: null, confettis: [], joie: 0 };
-  let rue, robot, ballon;
+  const j = { etat: 'intro', t: 0, buts: 0, rates: 0, tir: 0, lent: 1, zoom: 0, choc: 0, balle: null, vise: null, rob: { x: 0, z: 0, clip: 'garde', k: 0, t: 0, va: 0, roule: 0 }, filet: { a: 0, x: 0, z: 0, t: 0 }, mot: null, h: { clip: 'respire', i: 0, tours: 0, a: 1 }, confettis: [], joie: 0 };
+  let rue, robot, ballon, perso;
   try {
-    [rue, robot, ballon] = await Promise.all([image('rue.webp'), image('robot.webp'), image('ballon.webp'), image('heros.webp').then(i => { $('.heros').src = i.src; })]);
+    [rue, robot, ballon] = await Promise.all([image('rue.webp'), image('robot.webp'), image('ballon.webp'), image('heros.webp').then(i => { $('.heros').src = i.src; }), Promise.all(Array.from({ length: PAGES }, (_, i) => image(`perso${i}.webp`))).then(p => { perso = p; })]);
   } catch { if (vivant) { go.textContent = 'Réessayer'; go.disabled = false; go.onclick = () => { quitter(false); jouer(fin); }; } return; }
   if (!vivant) return;
   go.disabled = false; go.textContent = 'Jouer';
@@ -56,12 +58,28 @@ export async function jouer(fin) {
   // ——— règles
   const portee = () => [1.45, 1.7, 1.92, 2.1, 2.22][Math.min(j.buts, 4)] * (1 - Math.min(.45, .15 * Math.max(0, j.rates - 1)));
   const balance = () => ({ a: .5 + .13 * j.buts, v: 1.25 + .28 * j.buts });
-  function pose() { j.etat = 'pret'; j.t = 0; j.tir++; j.balle = { x: 0, y: 0, z: .11, tour: 0 }; j.vise = null; j.rob.clip = 'garde'; j.rob.z = 0; j.rob.roule = 0; }
-  function tire() {
-    const v = j.vise, flou = .04 + .02 * j.buts + (v.t > 2.6 ? .22 : 0), cx = v.x + hasard(-flou, flou), cz = Math.max(.14, v.z + hasard(-flou, flou)), dx = cx - j.rob.x, p = portee();
+  function pose() { j.etat = 'pret'; j.t = 0; j.tir++; j.balle = { x: 0, y: 0, z: .11, tour: 0 }; j.vise = null; anime('entree'); j.rob.clip = 'garde'; j.rob.z = 0; j.rob.roule = 0; }
+  // ——— Augustin : entrée en courant, attentes, élan, trois tirs, célébrations
+  function anime(clip) { j.h.clip = clip; j.h.i = 0; j.h.tours = 0; }
+  function joueur(d) {
+    const h = j.h, n = PERSO[h.clip].length, avant = h.i; h.i += d * IPS[h.clip]; h.a += ((j.vise ? .4 : 1) - h.a) * Math.min(1, d / j.lent * 9);
+    if (j.vise) { if (h.clip !== 'elan') anime('elan'); h.i = Math.min(h.i, n - 2); return; }
+    if (j.etat === 'elan') {
+      if (h.clip === 'elan') { h.i += d * 14; if (h.i >= n) anime(j.geste); return; }
+      const u = Math.min(1, h.i / CONTACT[h.clip]); if (h.clip === 'retourne') Object.assign(j.balle, { x: -.1 * u, z: .11 + 1.6 * Math.sin(u * Math.PI / 2), tour: j.balle.tour + d }); if (u >= 1) frappe();
+    } else if (j.etat === 'pret' || j.etat === 'intro') {
+      if (h.clip === 'elan') anime('respire');
+      if (h.i >= n) { h.tours++; if (h.clip === 'respire' ? h.tours >= 1 : h.clip === 'sautille' ? h.tours >= 4 : true) anime(h.clip === 'respire' ? (j.manie = !j.manie) ? 'regarde' : 'sautille' : 'respire'); else h.i %= n; }
+    } else if (j.etat === 'suite' && j.t > .5 && CONTACT[h.clip]) anime(j.issue === 'but' ? j.buts >= BUTS ? 'cr7' : JOIES[(j.buts - 1) % 3] : 'decu');
+    if (h.clip === 'cr7' && avant < 14 && h.i >= 14) { j.mot = { s: 'SIUUU !', t: 0, ok: true }; j.choc = .6; son.rebond(); }
+    if (h.i >= n) h.i = n - 1;
+  }
+  function tire() { const v = j.vise; j.tireur = v; j.vise = null; j.etat = 'elan'; j.t = 0; j.geste = j.buts === BUTS - 1 || v.z > 1.7 ? 'retourne' : Math.abs(v.x) > 1.3 ? 'enroule' : 'puissance'; if (j.h.clip !== 'elan') anime('elan'); }
+  function frappe() {
+    const v = j.tireur, flou = .04 + .02 * j.buts + (v.t > 2.6 ? .22 : 0), cx = v.x + hasard(-flou, flou), cz = Math.max(.14, v.z + hasard(-flou, flou)), dx = cx - j.rob.x, p = portee();
     const cadre = Math.abs(cx) < L - .08 && cz < HB - .08, poteau = !cadre && ((Math.abs(Math.abs(cx) - L) < .13 && cz < HB + .1) || (Math.abs(cz - HB) < .13 && Math.abs(cx) < L + .1));
     j.arret = cadre && Math.abs(dx) < p; j.issue = poteau ? 'poteau' : !cadre ? 'cote' : j.arret ? 'arret' : 'but';
-    j.balle = { x: 0, y: 0, z: .11, x1: cx, z1: cz, u: 0, duree: .62, courbe: hasard(-.35, .35), tour: 0 }; j.etat = 'vol'; j.t = 0; j.vise = null; son.frappe(); navigator.vibrate?.(18);
+    j.balle = { x: j.balle.x, y: 0, z: j.balle.z, x0: j.balle.x, z0: j.balle.z, x1: cx, z1: cz, u: 0, duree: .62, courbe: hasard(-.35, .35), tour: 0 }; j.etat = 'vol'; j.t = 0; son.frappe(); navigator.vibrate?.(18);
     const cote = Math.sign(dx) || 1, r = j.rob; r.x0 = r.x; r.t = 0; r.cz = cz;
     if (Math.abs(dx) < .5) { r.vers = cz > 1.45 ? 'haut' : 'garde'; r.x1 = cx; } else { r.vers = cote > 0 ? 'droite' : 'gauche'; r.x1 = r.x + cote * Math.max(-.6, j.arret ? Math.abs(dx) - 2.1 : p - 2.5); r.roule = cote * borne((1.05 - cz) * .32, -.42, .3); }
   }
@@ -75,27 +93,28 @@ export async function jouer(fin) {
 
   // ——— doigt : on vise par déplacement relatif, la main ne cache jamais le but
   let doigt = null;
-  cv.onpointerdown = e => { if (j.etat !== 'pret' || doigt !== null) return; doigt = e.pointerId; cv.setPointerCapture(e.pointerId); j.vise = { x: 0, z: 1.1, x0: e.clientX, y0: e.clientY, t: 0, bouge: false }; son.lent(true); };
+  cv.onpointerdown = e => { if (j.etat === 'suite' && j.t > 1.6 && j.buts < BUTS) { pose(); return; } if (j.etat !== 'pret' || doigt !== null) return; doigt = e.pointerId; cv.setPointerCapture(e.pointerId); j.vise = { x: 0, z: 1.1, x0: e.clientX, y0: e.clientY, t: 0, bouge: false }; son.lent(true); };
   cv.onpointermove = e => { if (e.pointerId !== doigt || !j.vise) return; const v = j.vise, m = S * F / (YB + 4.6), dx = e.clientX - v.x0, dy = e.clientY - v.y0; if (Math.hypot(dx, dy) > 8) v.bouge = true; v.x = borne(dx / m * 1.55, -L - .5, L + .5); v.z = borne(1.1 - dy / m * 1.55, .12, HB + .5); };
   const lache = e => { if (e.pointerId !== doigt) return; doigt = null; son.lent(false); if (!j.vise) return; if (e.type === 'pointercancel' || !j.vise.bouge) { j.vise = null; return; } tire(); };
   cv.onpointerup = lache; cv.onpointercancel = lache;
 
+  const trajet = (b, u) => [b.x0 + (b.x1 - b.x0) * u + b.courbe * Math.sin(u * Math.PI), b.z0 + (b.z1 - b.z0) * u + Math.sin(u * Math.PI) * .32];
   // ——— un pas de temps
   function avance(dt) {
-    const but = j.vise ? .24 : j.etat === 'vol' && j.issue === 'but' && j.buts === BUTS - 1 ? .5 : 1; j.lent += (but - j.lent) * Math.min(1, dt * 14); j.zoom += ((j.vise ? 1 : j.etat === 'vol' ? .7 : 0) - j.zoom) * Math.min(1, dt * 5);
+    const but = j.vise ? .24 : j.etat === 'elan' && j.h.clip === 'retourne' ? .62 : j.etat === 'vol' && j.issue === 'but' && j.buts === BUTS - 1 ? .5 : 1; j.lent += (but - j.lent) * Math.min(1, dt * 14); j.zoom += ((j.vise ? 1 : j.etat === 'vol' || j.etat === 'elan' ? .7 : 0) - j.zoom) * Math.min(1, dt * 5);
     if (j.vise) { j.vise.t += dt; if (j.vise.t > 3.4) { doigt = null; son.lent(false); j.vise.bouge ? tire() : j.vise = null; } }
-    const d = dt * j.lent, r = j.rob; j.t += d; j.temps = (j.temps || 0) + dt; j.choc = Math.max(0, j.choc - dt * 2.4); j.filet.t += d; r.t += d;
-    if (j.etat === 'pret' || j.etat === 'intro') { const q = balance(); r.va += d * q.v; const x = Math.sin(r.va) * q.a; r.x += (x - r.x) * Math.min(1, d * 6); r.k = (j.temps * .9 * (j.vise ? .4 : 1)) % 1; }
+    const d = dt * j.lent, r = j.rob; j.t += d; j.temps = (j.temps || 0) + dt; j.choc = Math.max(0, j.choc - dt * 2.4); j.filet.t += d; r.t += d; joueur(d);
+    if (j.etat === 'pret' || j.etat === 'intro' || j.etat === 'elan') { const q = balance(); r.va += d * q.v; const x = Math.sin(r.va) * q.a; r.x += (x - r.x) * Math.min(1, d * 6); r.k = (j.temps * .9 * (j.vise ? .4 : 1)) % 1; }
     if (j.etat === 'vol') {
       const b = j.balle, reac = .15, u = borne((r.t - reac) / .47, 0, 1); b.u = Math.min(1, b.u + d / b.duree);
       if (u > 0) { r.clip = r.vers; r.k = r.vers === 'garde' ? 0 : Math.min(.999, u); const e = 1 - (1 - u) ** 1.7; r.x = r.x0 + (r.x1 - r.x0) * e; r.z = r.vers === 'garde' ? 0 : r.vers === 'haut' ? .16 * Math.sin(u * 2.2) : borne(r.cz - .75, -.02, .75) * Math.sin(Math.min(1, u) * 1.9); }
-      const y1 = j.issue === 'arret' ? YR - .15 : YB; b.x = b.x1 * b.u + b.courbe * Math.sin(b.u * Math.PI); b.y = y1 * b.u; b.z = .11 + (b.z1 - .11) * b.u + Math.sin(b.u * Math.PI) * .32; b.tour += d * 2.6; if (b.u >= 1) verdict();
+      const y1 = j.issue === 'arret' ? YR - .15 : YB; [b.x, b.z] = trajet(b, b.u); b.y = y1 * b.u; b.tour += d * 2.6; if (b.u >= 1) verdict();
     }
     if (j.etat === 'suite') {
       const b = j.balle, but_ = j.issue === 'but'; b.vz -= 9.8 * d; b.x += b.vx * d; b.y += b.vy * d; b.z += b.vz * d; b.tour += d * (but_ ? .8 : 1.8); if (but_ && b.y > YB + .75) { b.y = YB + .75; b.vy = 0; b.vx *= .8; } if (b.z < .11) { b.z = .11; b.vz = Math.abs(b.vz) * .5; b.vx *= .7; b.vy *= .7; if (b.vz > .5) son.rebond(); }
       if (r.vers !== 'garde') { r.z = Math.max(0, r.z - d * 2.6 * r.t); }
       if (j.t > .62) { r.clip = but_ ? 'triste' : 'content'; r.k = but_ ? Math.min(.999, (j.t - .62) / 1.1) : ((j.t - .62) * 1.3) % 1; r.z = 0; r.roule = 0; }
-      if (j.t > (j.buts >= BUTS && but_ ? 2.6 : 1.9)) { if (j.buts >= BUTS) surprise(); else pose(); }
+      if (j.t > (but_ ? j.buts >= BUTS ? 3.4 : 2.9 : 1.9)) { if (j.buts >= BUTS) surprise(); else pose(); }
     }
     if (j.mot) { j.mot.t += dt; if (j.mot.t > 1.7) j.mot = null; } j.joie = Math.max(0, j.joie - dt * .5);
     for (const f of j.confettis) { f.vy += 1500 * d; f.vx *= 1 - 1.6 * d; f.vy *= 1 - 1.2 * d; f.x += f.vx * d; f.y += f.vy * d; f.r += f.vr * d; f.t -= d; } j.confettis = j.confettis.filter(f => f.t > 0);
@@ -108,9 +127,15 @@ export async function jouer(fin) {
     const r = j.rob, I = ROBOT[r.clip], f = I[Math.min(I.length - 1, Math.floor(r.k * I.length))], [px, py] = P(r.x, YR, 0), e = F / (YR + 4.6) / PPM * 1.16, h = r.z * F / (YR + 4.6); c.save(); c.translate(px, py);
     if (refl) { c.scale(1, -1); c.globalAlpha = .20; } c.translate(0, -h - 205 * e); c.rotate(r.roule * (r.clip === 'gauche' || r.clip === 'droite' ? r.k : 0)); c.drawImage(robot, f[0], f[1], f[2], f[3], (f[4] - 380) * e, (f[5] - 380) * e, f[2] * e, f[3] * e); c.restore();
   }
+  function dessinePerso() {
+    const h = j.h, f = PERSO[h.clip][Math.min(PERSO[h.clip].length - 1, Math.floor(h.i))]; if (!f) return; const [p, x, y, w, H_, ox, oy, gx, gy, s] = f, e = 1 / ECH, [sx, sy, m] = P(gx, gy, 0), im = perso[p];
+    c.save(); c.translate(sx, sy); c.scale(1, .2); lueur(0, 0, m * .5, '#02010a', (.9 - Math.min(.6, s)) * h.a); c.restore(); c.save(); c.globalAlpha = .13 * h.a; c.translate(0, sy * 2); c.scale(1, -1); c.drawImage(im, x, y, w, H_, ox * e, oy * e, w * e, H_ * e); c.restore();
+    c.globalAlpha = h.a; c.drawImage(im, x, y, w, H_, ox * e, oy * e, w * e, H_ * e);
+    if (IPS[h.clip] < 6) { const L = PERSO[h.clip], [p2, x2, y2, w2, h2, ox2, oy2] = L[(Math.floor(h.i) + 1) % L.length]; c.globalAlpha = h.a * (h.i % 1); c.drawImage(perso[p2], x2, y2, w2, h2, ox2 * e, oy2 * e, w2 * e, h2 * e); } c.globalAlpha = 1;   // gestes lents : fondu entre deux images
+  }
   function dessineBalle() {
     const b = j.balle; if (!b || b.y < -4) return; const [x, y, m] = P(b.x, b.y, b.z), [sx, sy] = P(b.x, b.y, 0), R = .135 * m, haut = borne(1 - b.z / 2.4, .15, 1); c.save(); c.globalAlpha = .55 * haut; c.fillStyle = '#04020c'; c.beginPath(); c.ellipse(sx, sy, R * 1.15, R * .32, 0, 0, 7); c.fill(); c.restore();
-    if (j.etat === 'vol') for (let k = 1; k < 7; k++) { const u = Math.max(0, b.u - k * .035), [tx, ty, tm] = P(b.x1 * u + b.courbe * Math.sin(u * Math.PI), b.y / Math.max(.01, b.u) * u, .11 + (b.z1 - .11) * u + Math.sin(u * Math.PI) * .32); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .15 * (1 - k / 7); c.fillStyle = k % 2 ? '#12e0ea' : '#ff2f8b'; c.beginPath(); c.arc(tx, ty, .13 * tm * (1 - k * .06), 0, 7); c.fill(); } c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    if (j.etat === 'vol') for (let k = 1; k < 7; k++) { const u = Math.max(0, b.u - k * .035), [qx, qz] = trajet(b, u), [tx, ty, tm] = P(qx, b.y / Math.max(.01, b.u) * u, qz); c.globalCompositeOperation = 'lighter'; c.globalAlpha = .15 * (1 - k / 7); c.fillStyle = k % 2 ? '#12e0ea' : '#ff2f8b'; c.beginPath(); c.arc(tx, ty, .13 * tm * (1 - k * .06), 0, 7); c.fill(); } c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     const f = BALLON[Math.floor((((-b.tour * 1.0) % 1 + 1) % 1) * BALLON.length) % BALLON.length], q = R / (300 / 2.08); c.drawImage(ballon, f[0], f[1], f[2], f[3], x + (f[4] - 150) * q, y + (f[5] - 150) * q, f[2] * q, f[3] * q);
   }
   function filet() {                                                                  // les mailles : fond et côtés, avec l'onde du ballon
@@ -127,7 +152,7 @@ export async function jouer(fin) {
     const T = j.temps || 0, k = S * dpr, z = 1 + .13 * lisse(j.zoom), fx = W / 2 + j.rob.x * 26, fy = 1330, qx = j.choc * j.choc * 26 * Math.sin(T * 71), qy = j.choc * j.choc * 20 * Math.sin(T * 93); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = '#0a0616'; c.fillRect(0, 0, cv.width, cv.height); c.setTransform(k * z, 0, 0, k * z, ox * dpr + (fx - fx * z + qx) * k, (fy - fy * z + qy) * k); c.drawImage(rue, 0, 0, W, H);
     c.globalCompositeOperation = 'lighter'; lueur(750, 1010, 620, '#37ffb0', .05 + .04 * Math.sin(T * 1.7) + j.joie * .22); lueur(1285, 550, 330, '#ff2f8b', .10 + (Math.sin(T * 23) > .93 ? 0 : .06)); lueur(220, 370, 360, '#ff9a2f', .08 + .03 * Math.sin(T * 2.3)); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
     c.strokeStyle = '#bfe4ff'; for (const e of ronds) { const [x, y, m] = P(e.x, e.y, 0); c.globalAlpha = .34 * (1 - e.t); c.lineWidth = Math.max(1, m * .004); c.beginPath(); c.ellipse(x, y, m * .09 * e.t, m * .09 * e.t * .30, 0, 0, 7); c.stroke(); } c.globalAlpha = 1;
-    const b = j.balle, derriere = b && b.y > YR + .1; dessineRobot(true); filet(); if (derriere) dessineBalle(); const [rx, ry, rm] = P(j.rob.x, YR, 0); c.save(); c.translate(rx, ry + 2); c.scale(1, .17); lueur(0, 0, rm * .78, '#02010a', .95 - j.rob.z * .6); c.restore(); dessineRobot(false); if (!derriere) dessineBalle();
+    const b = j.balle, derriere = b && b.y > YR + .1; dessineRobot(true); filet(); if (derriere) dessineBalle(); const [rx, ry, rm] = P(j.rob.x, YR, 0); c.save(); c.translate(rx, ry + 2); c.scale(1, .17); lueur(0, 0, rm * .78, '#02010a', .95 - j.rob.z * .6); c.restore(); dessineRobot(false); const devant = b && b.y < -.6; if (!derriere && !devant) dessineBalle(); if (j.etat !== 'intro') dessinePerso(); if (devant) dessineBalle();
     if (j.vise) viseur(T);
     c.lineCap = 'round'; c.strokeStyle = '#d6ecff'; for (const g of gouttes) { c.globalAlpha = g.a; c.lineWidth = g.e; c.beginPath(); c.moveTo(g.x, g.y); c.lineTo(g.x + g.l * .07, g.y - g.l * (.35 + .65 * j.lent)); c.stroke(); } c.globalAlpha = 1;
     for (const f of j.confettis) { c.save(); c.translate(f.x, f.y); c.rotate(f.r); c.scale(1, Math.cos(f.r * 2.3)); c.globalAlpha = Math.min(1, f.t * 2); c.fillStyle = f.c; c.fillRect(-f.l / 2, -f.h / 2, f.l, f.h); c.restore(); }
