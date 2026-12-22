@@ -1,0 +1,2 @@
+// produit par atelier/virgile_musique.py : début et durée de chaque bruitage dans effets.mp3 (secondes)
+export const B = {"sabot0":[0.1,0.34],"sabot1":[0.56,0.34],"sabot2":[1.02,0.34],"grelots":[1.48,0.9],"saut":[2.5,1.0],"reception":[3.62,0.8],"croc0":[4.54,0.9],"croc1":[5.56,0.9],"croc2":[6.58,0.9],"choc":[7.6,1.5],"hennit":[9.22,1.35],"sale0":[10.69,1.7],"sale1":[12.51,1.7],"sale2":[14.33,1.7],"sale3":[16.15,1.7],"sale4":[17.97,1.7],"brille":[19.79,1.8],"frotte":[21.71,3.4]};
