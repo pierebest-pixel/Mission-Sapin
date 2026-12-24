@@ -27,6 +27,7 @@
 <p id="mot" role="status"></p>
 <div id="voile"></div>
 <script type="module">
+import { lettre } from "./lettres/lettre.js";
 // prénom, centre de la boule dans la peinture (x, y de -1 à 1, comme dans l'atelier), module du jeu quand il est prêt
 const MISSIONS = [["Augustin", 0, -.50], ["Virgile", -.215, -.13], ["Marion", .215, -.13], ["AldoNora", -.295, .30], ["Sébastien et Suzie", .295, .30], ["Valérie et Homère", -.375, .74], ["Lily et Jean", .375, .74]].map(([nom, x, y], n) => ({ nom, n, X: (1 + x) / 2, Y: (1266 + 750 * y) / 2532, jeu: { Augustin: "./augustin/jeu.js?v=2", Virgile: "./virgile/jeu.js?v=2", Marion: "./marion/jeu.js", AldoNora: "./aldonora/jeu.js", "Sébastien et Suzie": "./suzie/jeu.js", "Valérie et Homère": "./lyon/jeu.js", "Lily et Jean": "./manoir/jeu.js" }[nom] ?? null }));
 const $ = (i) => document.getElementById(i), c = $("c"), calme = matchMedia("(prefers-reduced-motion: reduce)").matches, faites = new Set(JSON.parse(localStorage.getItem("sapin:faites") || "[]"));
@@ -57,7 +58,14 @@ function trace(ms) {
 addEventListener("pointermove", (e) => { px = e.clientX / innerWidth * 2 - 1; py = e.clientY / innerHeight * 2 - 1; });
 addEventListener("deviceorientation", (e) => { if (e.gamma == null) return; px = Math.max(-1, Math.min(1, e.gamma / 22)); py = Math.max(-1, Math.min(1, (e.beta - 50) / 30)); });
 let demandé = false; function capteur() { if (demandé) return; demandé = true; globalThis.DeviceOrientationEvent?.requestPermission?.().catch(() => {}); }      // iPhone : l'inclinaison demande un accord, au premier toucher
-function partir(m) { if (cible) return; capteur(); if (!m.jeu) return dire(`Le monde de ${m.nom} se prépare encore…`); cible = m; $("boules").inert = true; setTimeout(async () => { const { jouer } = await import(m.jeu); jouer((gagné) => { if (gagné) { faites.add(m.n); localStorage.setItem("sapin:faites", JSON.stringify([...faites])); } cible = null; $("boules").inert = false; }); }, 1300); }
+function partir(m) {
+  if (cible) return; capteur(); if (!m.jeu) return dire(`Le monde de ${m.nom} se prépare encore…`); cible = m; $("boules").inert = true;
+  const libre = () => { cible = null; $("boules").inert = false; }, module = import(m.jeu); module.catch(() => {});      // le jeu se charge pendant que la lettre se lit
+  lettre(m.nom, async () => {
+    try { const { jouer } = await module.catch(() => import(m.jeu + (m.jeu.includes("?") ? "&" : "?") + "r=" + Date.now())); await jouer((gagné) => { if (gagné) { faites.add(m.n); localStorage.setItem("sapin:faites", JSON.stringify([...faites])); } libre(); }); }
+    catch (e) { console.error(e); libre(); dire("Le jeu n'a pas pu se charger. Réessaie !"); }
+  }, libre);
+}
 try {
   const [a, b, f] = await Promise.all(["eteint", "allume", "fond"].map((n) => image(`img/salon_${n}.webp`))); programme(); taille(); [a, b, f].forEach((i, n) => texture(n, i, ["eteint", "allume", "fond"][n])); addEventListener("resize", taille); requestAnimationFrame(trace);
 } catch (e) { console.warn(e); const i = new Image(); i.src = "img/salon_eteint.webp"; i.alt = ""; c.replaceWith(i); }
